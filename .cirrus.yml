@@ -1,0 +1,14 @@
+task:
+  name: liuqin-smoke
+  macos_instance:
+    image: ghcr.io/cirruslabs/macos-tahoe-xcode:latest
+  env:
+    HOMEBREW_NO_AUTO_UPDATE: "1"
+  script: |
+    set -eux
+    sw_vers
+    ls /Applications | grep -i xcode || true
+    xcodebuild -version || true
+    xcrun --sdk iphoneos --show-sdk-version || true
+    xcrun clang --version || true
+    which python3 brew git curl
