@@ -223,7 +223,10 @@ workflows:
           ./unixnu build payload -D ../device --uefi ../uefi-sheng \
             --unique-chip-id "${UNIXNU_UNIQUE_CHIP_ID:-0x84750A0B0C0D0001}" \
             --data-ramdisk build/liuqin-data.dbr \
-            "${EXTRA_ARGS[@]}"
+            "${EXTRA_ARGS[@]}" || {
+              echo "PAYLOAD STEP FAILED - dumping unixnu logs";
+              find out/liuqin -path '*/logs/*.log' | sort | while read -r f; do
+                echo "===== $f"; tail -n 160 "$f"; done; exit 1; }
           if [ ! -f "$CACHE_DIR/gpuaddon.bin" ] || [ ! -f "$CACHE_DIR/owner-trust.bundle" ]; then
             RT_DIR="out/liuqin/ipados-27.0.1-24A446/liuqin_ipados27/runtime"
             mkdir -p "$CACHE_DIR"
