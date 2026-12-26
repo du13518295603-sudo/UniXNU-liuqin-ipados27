@@ -1,38 +1,4 @@
 workflows:
-  uefi-basetools-probe:
-    name: "PROBE Xcode inventory + BaseTools VfrCompile error"
-    instance_type: mac_mini_m2
-    max_build_duration: 25
-    environment:
-      xcode: latest
-      vars:
-        HOMEBREW_NO_AUTO_UPDATE: "1"
-    scripts:
-      - name: Probe Xcode inventory
-        script: |
-          set -x
-          ls -d /Applications/Xcode*.app || true
-          xcode-select -p || true
-          xcodebuild -version || true
-          clang --version || true
-          sw_vers || true
-          sysctl -n hw.ncpu || true
-      - name: Clone uefi-sheng and build BaseTools with full log
-        script: |
-          set -x
-          cd "$CM_BUILD_DIR"
-          rm -rf uefi-sheng
-          git clone --depth 1 https://github.com/UniXNU/uefi-sheng.git uefi-sheng
-          cd uefi-sheng
-          git fetch --depth 1 origin b303410c8e401fc9419ae65a024356ed09a438ef && git checkout FETCH_HEAD
-          ls
-          echo "=== make -C BaseTools/Source/C ==="
-          ( make -C BaseTools/Source/C -j4 2>&1 | tail -n 160 ) || echo "== BaseTools build FAILED"
-          echo "=== retry with -Wno-error / no-deprecated ==="
-          make -C BaseTools/Source/C clean >/dev/null 2>&1 || true
-          ( BUILD_CFLAGS="-Wno-deprecated-declarations -Wno-error" BUILD_CXXFLAGS="-Wno-deprecated-declarations -Wno-error" make -C BaseTools/Source/C -j4 2>&1 | tail -n 120 ) || echo "== retry FAILED"
-          ls -l BaseTools/Source/C/bin 2>/dev/null | head -30 || true
-
   liuqin-ipados27-full:
     name: "liuqin iPadOS 27.0.1 full build (boot.img)"
     instance_type: mac_mini_m2
@@ -128,6 +94,28 @@ workflows:
           command -v ipsw || true
           df -h "$WORK_ROOT"
 
+      - name: Build EFI package & UEFI firmware (BaseTools diagnostics first)
+        script: |
+          set -eo pipefail
+          export PATH="$(brew --prefix python@3.13)/libexec/bin:$(brew --prefix llvm)/bin:$(brew --prefix lld)/bin:$(brew --prefix bison)/bin:$HOME/.cargo/bin:$PATH"
+          echo "== Xcode inventory =="
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          xcode-select -p || true
+          xcodebuild -version || true
+          echo "== standalone BaseTools build (diagnostic) =="
+          if [ -d "$WORK_ROOT/uefi-sheng/BaseTools" ]; then
+            make -C "$WORK_ROOT/uefi-sheng/BaseTools" -j4 > /tmp/basetools.log 2>&1 || echo "== standalone BaseTools build FAILED"
+            tail -n 140 /tmp/basetools.log || true
+            ls -l "$WORK_ROOT/uefi-sheng/BaseTools/Source/C/bin" 2>/dev/null | head -25 || true
+          fi
+          cd "$WORK_ROOT/UniXNU"
+          echo "== unixnu build package =="
+          ./unixnu build package -D ../device > /tmp/pkg.log 2>&1 || { echo "== package FAILED"; tail -n 200 /tmp/pkg.log; exit 1; }
+          tail -n 40 /tmp/pkg.log
+          echo "== unixnu build firmware =="
+          ./unixnu build firmware -D ../device --uefi ../uefi-sheng > /tmp/fw.log 2>&1 || { echo "== firmware FAILED"; tail -n 200 /tmp/fw.log; exit 1; }
+          tail -n 40 /tmp/fw.log
+
       - name: Resolve configuration, prepare Data seed & bind UUID
         script: |
           set -eo pipefail
@@ -207,13 +195,6 @@ workflows:
             tail -n 20 "$LOG" || true
           fi
 
-      - name: Build EFI package & UEFI firmware
-        script: |
-          set -eo pipefail
-          export PATH="$(brew --prefix python@3.13)/libexec/bin:$(brew --prefix llvm)/bin:$(brew --prefix lld)/bin:$(brew --prefix bison)/bin:$HOME/.cargo/bin:$PATH"
-          cd "$WORK_ROOT/UniXNU"
-          ./unixnu build package -D ../device
-          ./unixnu build firmware -D ../device --uefi ../uefi-sheng
 
       - name: Build runtime, payload.img & boot.img
         script: |
