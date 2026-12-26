@@ -5,23 +5,25 @@ name = "liuqin"
 soc = "SM8475"
 soc_source = "sm8475"
 os_profile = "ipados-27.0.1-24A446"
-description = "Xiaomi Pad 6 Pro (liuqin, SM8475, 8GB/256GB)"
+description = "Xiaomi Pad 6 Pro (liuqin, SM8475, 8GB/128GB)"
 # Maps device package/ to tree/kits/sheng as required by build-sheng-source-storage.py.
 kit = "sheng"
 
 [userdata]
-# Measured on this 8 GB + 256 GB Xiaomi Pad 6 Pro (liuqin) on 2026-12-14, read-only over adb
-# (no partition was written):
-#   logical-block-size = 4096
-#   blockdev --getsize64 /dev/block/sda35 = 241,556,238,336 bytes
-#     = 0x383DDFB 4 KiB sectors = 224.967 GiB
-#   /sys/block/sda/sda35/start = 22,065,152 (512-byte sectors) = 0x2A1600 in 4 KiB sectors,
-#     the same first_lba the 512 GB unit has, so only the end differs.
-#   last_lba = 0x2A1600 + 0x383DDFB - 1 = 0x3ADF3FA (61,731,834)
-# /data reports 58,973,179 f2fs blocks; the 512-block difference is f2fs's own
-# metadata, not a smaller partition, so the GPT end above is the value to use.
+# Xiaomi Pad 6 Pro 8 GB + 128 GB (this unit), read from the live GPT over fastboot
+# getvar on 2026-12-26 (no partition written):
+#   lba_bytes = 4096 (UFS logical block size)
+#   original userdata spanned 512-byte sectors 22,065,152 -> 243,929,031
+#     = 0x2A1600 -> 0xE893F47, i.e. first_lba 2758144 in 4 KiB sectors,
+#     same start as the 256 GB / 512 GB units; only the end differs.
+#   A Linux install later split it into:
+#     linux_root = 0x800000000 = 34,359,738,368 B = 32.00 GiB
+#     linux_home = 0x1272BF9000 = 79,234,568,192 B = 73.79 GiB
+#     total      = 113,594,306,560 B = 105.79 GiB = 27,732,985 4 KiB sectors
+#   last_lba = 2758144 + 27732985 - 1 = 30491128
+# data_gib is 96 below, leaving ~9.8 GiB slack at the end of the volume.
 first_lba = 2758144
-last_lba = 61731834
+last_lba = 30491128
 lba_bytes = 4096
 
 [components]
@@ -261,7 +263,7 @@ kernel_args = [
 tool = "scripts/build-boot-runtime.py"
 target = "ios27"
 build = "24A446"
-data_gib = 200
+data_gib = 96
 skip_setup = true
 trust_components = ["StaticTrustCache", "Cryptex1,SystemTrustCache", "Cryptex1,AppTrustCache"]
 wallpapers = ["ipados27", "ipados27-floating"]
