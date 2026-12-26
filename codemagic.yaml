@@ -1,4 +1,38 @@
 workflows:
+  uefi-basetools-probe:
+    name: "PROBE Xcode inventory + BaseTools VfrCompile error"
+    instance_type: mac_mini_m2
+    max_build_duration: 25
+    environment:
+      xcode: latest
+      vars:
+        HOMEBREW_NO_AUTO_UPDATE: "1"
+    scripts:
+      - name: Probe Xcode inventory
+        script: |
+          set -x
+          ls -d /Applications/Xcode*.app || true
+          xcode-select -p || true
+          xcodebuild -version || true
+          clang --version || true
+          sw_vers || true
+          sysctl -n hw.ncpu || true
+      - name: Clone uefi-sheng and build BaseTools with full log
+        script: |
+          set -x
+          cd "$CM_BUILD_DIR"
+          rm -rf uefi-sheng
+          git clone --depth 1 https://github.com/UniXNU/uefi-sheng.git uefi-sheng
+          cd uefi-sheng
+          git fetch --depth 1 origin b303410c8e401fc9419ae65a024356ed09a438ef && git checkout FETCH_HEAD
+          ls
+          echo "=== make -C BaseTools/Source/C ==="
+          ( make -C BaseTools/Source/C -j4 2>&1 | tail -n 160 ) || echo "== BaseTools build FAILED"
+          echo "=== retry with -Wno-error / no-deprecated ==="
+          make -C BaseTools/Source/C clean >/dev/null 2>&1 || true
+          ( BUILD_CFLAGS="-Wno-deprecated-declarations -Wno-error" BUILD_CXXFLAGS="-Wno-deprecated-declarations -Wno-error" make -C BaseTools/Source/C -j4 2>&1 | tail -n 120 ) || echo "== retry FAILED"
+          ls -l BaseTools/Source/C/bin 2>/dev/null | head -30 || true
+
   liuqin-ipados27-full:
     name: "liuqin iPadOS 27.0.1 full build (boot.img)"
     instance_type: mac_mini_m2
